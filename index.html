@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ml-compare · demostración</title>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --line: #334155;
+    --text: #f8fafc; --dim: #94a3b8;
+    --sky: #38bdf8; --emerald: #34d399; --amber: #fbbf24; --rose: #fb7185;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px 64px;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  header img { width: 56px; height: 56px; border-radius: 12px; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--dim); margin: 0 0 24px; }
+  section {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 16px; margin-bottom: 16px;
+  }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .hint { color: var(--dim); font-size: 13px; margin: 0 0 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type=search], select {
+    flex: 1 1 220px; min-width: 0; padding: 9px 11px; border-radius: 8px;
+    border: 1px solid var(--line); background: #0b1220; color: var(--text);
+    font: inherit;
+  }
+  button {
+    padding: 9px 16px; border-radius: 8px; border: 0; cursor: pointer;
+    background: var(--sky); color: #06202e; font: inherit; font-weight: 600;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  .status { margin-top: 10px; font-size: 13px; color: var(--dim); min-height: 20px; }
+  .status.err { color: var(--rose); }
+  .status.ok  { color: var(--emerald); }
+  ul.cats { list-style: none; margin: 12px 0 0; padding: 0; }
+  ul.cats li {
+    display: flex; justify-content: space-between; gap: 12px;
+    padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: pointer;
+  }
+  ul.cats li:last-child { border-bottom: 0; }
+  ul.cats li:hover { background: #0b1220; }
+  ul.cats .id { color: var(--dim); font-family: ui-monospace, monospace; font-size: 12px; }
+  .crumb { margin-top: 10px; font-size: 13px; color: var(--amber); min-height: 18px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  td.id { font-family: ui-monospace, monospace; font-size: 12px; color: var(--dim); }
+  .req { color: var(--amber); font-weight: 700; }
+  .scroll { max-height: 340px; overflow: auto; }
+  .banner {
+    border: 1px solid var(--amber); border-radius: 10px; padding: 12px;
+    margin-top: 12px; background: rgba(251, 191, 36, .08);
+  }
+  .banner code { color: var(--amber); }
+  pre {
+    background: #0b1220; border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px; overflow: auto; font-size: 12px; color: var(--dim); margin: 8px 0 0;
+  }
+  footer { color: var(--dim); font-size: 12px; text-align: center; margin-top: 24px; }
+  a { color: var(--sky); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <img src="logo.png" alt="ml-compare">
+    <div>
+      <h1>ml-compare</h1>
+    </div>
+  </header>
+  <p class="sub">
+    Comparador personal de precios de Mercado Libre México.
+    Esta página consulta la API oficial <code>api.mercadolibre.com</code> en vivo,
+    sin intermediarios.
+  </p>
+
+  <!-- 1. Categorías -->
+  <section>
+    <h2>1. Explorar el catálogo</h2>
+    <p class="hint">
+      Elige una categoría raíz y entra a sus subcategorías. Todo esto viene
+      de la API en tiempo real, no de datos guardados.
+    </p>
+    <div class="row">
+      <input type="search" id="filtro" placeholder="Filtrar categoría (ej. laptop, computación)">
+      <button id="btnRaiz">Cargar raíces</button>
+    </div>
+    <div class="crumb" id="crumb"></div>
+    <div class="status" id="stCats"></div>
+    <ul class="cats" id="listaCats"></ul>
+  </section>
+
+  <!-- 2. Esquema de atributos -->
+  <section>
+    <h2>2. Ficha técnica de la categoría</h2>
+    <p class="hint">
+      Atributos que Mercado Libre reconoce para la categoría elegida.
+      Los marcados con <span class="req">★</span> son obligatorios de catálogo.
+    </p>
+    <div class="status" id="stAttr"></div>
+    <div class="scroll">
+      <table id="tablaAttr" hidden>
+        <thead><tr><th>Atributo</th><th>ID</th><th>Obligatorio</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 3. Búsqueda -->
+  <section>
+    <h2>3. Comparar precios</h2>
+    <p class="hint">
+      Esta es la función principal. Requiere un token OAuth de Mercado Libre,
+      que solo se emite cuando la aplicación está aprobada.
+    </p>
+    <div class="row">
+      <input type="search" id="q" placeholder="Ej. laptop lenovo 16gb">
+      <button id="btnBuscar">Buscar</button>
+    </div>
+    <div id="resultado"></div>
+  </section>
+
+  <footer>
+    ml-compare · uso personal · consulta
+    <a href="https://api.mercadolibre.com/sites/MLM">api.mercadolibre.com</a>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+var API = "https://api.mercadolibre.com";
+var SITE = "MLM";
+
+function $(id) { return document.getElementById(id); }
+
+function setStatus(el, msg, cls) {
+  el.textContent = msg || "";
+  el.className = "status" + (cls ? " " + cls : "");
+}
+
+function getJSON(path) {
+  return fetch(API + path, { headers: { "Accept": "application/json" } })
+    .then(function (r) {
+      return r.text().then(function (body) {
+        var data = null;
+        try { data = JSON.parse(body); } catch (e) { data = null; }
+        return { status: r.status, ok: r.ok, data: data, raw: body };
+      });
+    });
+}
+
+function limpiar(nodo) { while (nodo.firstChild) nodo.removeChild(nodo.firstChild); }
+
+/* ---------- 1. categorías ---------- */
+
+var CAT_ACTUAL = null;   // id de la categoría mostrada
+var CAMINO = [];         // migas: [{id, name}]
+
+function pintarCats(items) {
+  var ul = $("listaCats");
+  limpiar(ul);
+  if (!items.length) {
+    var li = document.createElement("li");
+    li.textContent = "Sin subcategorías en esta categoría.";
+    li.style.cursor = "default";
+    ul.appendChild(li);
+    return;
+  }
+  items.forEach(function (c) {
+    var li = document.createElement("li");
+    var nombre = document.createElement("span");
+    nombre.textContent = c.name;
+    var id = document.createElement("span");
+    id.className = "id";
+    id.textContent = c.id;
+    li.appendChild(nombre);
+    li.appendChild(id);
+    li.addEventListener("click", function () { cargarCategoria(c.id, c.name); });
+    ul.appendChild(li);
+  });
+}
+
+function pintarCrumb() {
+  var txt = CAMINO.length
+    ? CAMINO.map(function (c) { return c.name; }).join(" › ")
+    : "";
+  $("crumb").textContent = txt;
+}
+
+function cargarRaices() {
+  CAMINO = [];
+  CAT_ACTUAL = null;
+  pintarCrumb();
+  setStatus($("stCats"), "Consultando /sites/" + SITE + " …");
+  return getJSON("/sites/" + SITE).then(function (res) {
+    if (!res.ok || !res.data) {
+      setStatus($("stCats"), "Error HTTP " + res.status + " al leer el sitio.", "err");
+      return;
+    }
+    var cats = res.data.categories || [];
+    RAICES = cats;
+    setStatus($("stCats"), cats.length + " categorías raíz · moneda " +
+      (res.data.default_currency_id || "?") + " · responde HTTP " + res.status, "ok");
+    pintarCats(filtrarCats(cats));
+  });
+}
+
+var RAICES = [];
+
+function filtrarCats(cats) {
+  var q = $("filtro").value.trim().toLowerCase();
+  if (!q) { return cats; }
+  return cats.filter(function (c) { return c.name.toLowerCase().indexOf(q) !== -1; });
+}
+
+function cargarCategoria(id, nombre) {
+  CAMINO.push({ id: id, name: nombre });
+  CAT_ACTUAL = id;
+  pintarCrumb();
+  setStatus($("stCats"), "Consultando /categories/" + id + " …");
+  return getJSON("/categories/" + id).then(function (res) {
+    if (!res.ok || !res.data) {
+      setStatus($("stCats"), "Error HTTP " + res.status + " en /categories/" + id, "err");
+      return;
+    }
+    var hijos = res.data.children_categories || [];
+    setStatus($("stCats"), res.data.name + " · " + hijos.length +
+      " subcategorías · HTTP " + res.status, "ok");
+    pintarCats(hijos);
+    cargarAtributos(id);
+  });
+}
+
+/* ---------- 2. atributos ---------- */
+
+function cargarAtributos(catId) {
+  var st = $("stAttr");
+  var tabla = $("tablaAttr");
+  var cuerpo = tabla.querySelector("tbody");
+  limpiar(cuerpo);
+  tabla.hidden = true;
+  setStatus(st, "Consultando /categories/" + catId + "/attributes …");
+
+  return getJSON("/categories/" + catId + "/attributes").then(function (res) {
+    if (!res.ok || !res.data) {
+      setStatus(st, "Error HTTP " + res.status + " al leer los atributos.", "err");
+      return;
+    }
+    var attrs = Array.isArray(res.data) ? res.data : (res.data.attributes || []);
+    if (!attrs.length) {
+      setStatus(st, "Esta categoría no define atributos.");
+      return;
+    }
+    var obligatorios = 0;
+    attrs.forEach(function (a) {
+      var tr = document.createElement("tr");
+
+      var tdN = document.createElement("td");
+      tdN.textContent = a.name || "(sin nombre)";
+
+      var tdI = document.createElement("td");
+      tdI.className = "id";
+      tdI.textContent = a.id || "";
+
+      var tdR = document.createElement("td");
+      var req = a.tags && a.tags.catalog_required;
+      if (req) { obligatorios++; tdR.innerHTML = '<span class="req">★</span>'; }
+      else { tdR.textContent = "—"; }
+
+      tr.appendChild(tdN); tr.appendChild(tdI); tr.appendChild(tdR);
+      cuerpo.appendChild(tr);
+    });
+    tabla.hidden = false;
+    setStatus(st, attrs.length + " atributos · " + obligatorios +
+      " obligatorios de catálogo · HTTP " + res.status, "ok");
+  });
+}
+
+/* ---------- 3. búsqueda ---------- */
+
+function buscar() {
+  var q = $("q").value.trim();
+  var box = $("resultado");
+  limpiar(box);
+  if (!q) {
+    box.innerHTML = '<p class="status err">Escribe algo para buscar.</p>';
+    return;
+  }
+
+  var path = "/sites/" + SITE + "/search?q=" + encodeURIComponent(q) + "&limit=5";
+  var aviso = document.createElement("div");
+  aviso.className = "status";
+  aviso.textContent = "Consultando " + path + " …";
+  box.appendChild(aviso);
+
+  getJSON(path).then(function (res) {
+    limpiar(box);
+
+    if (res.status === 401 || res.status === 403) {
+      var b = document.createElement("div");
+      b.className = "banner";
+      b.innerHTML =
+        '<strong>HTTP ' + res.status + ' — la API rechazó la búsqueda.</strong>' +
+        '<p style="margin:8px 0 0">Esto es lo esperado mientras la aplicación ' +
+        'no esté aprobada por Mercado Libre. El endpoint ' +
+        '<code>/sites/MLM/search</code> exige un token OAuth, y la plataforma ' +
+        'no emite tokens hasta que la app sale de revisión.</p>' +
+        '<p style="margin:8px 0 0">Respuesta cruda del servidor:</p>';
+      var pre = document.createElement("pre");
+      pre.textContent = res.raw;
+      b.appendChild(pre);
+      box.appendChild(b);
+      return;
+    }
+
+    if (!res.ok || !res.data) {
+      var p = document.createElement("p");
+      p.className = "status err";
+      p.textContent = "Error HTTP " + res.status + ": " + res.raw.slice(0, 200);
+      box.appendChild(p);
+      return;
+    }
+
+    var resultados = res.data.results || [];
+    if (!resultados.length) {
+      var n = document.createElement("p");
+      n.className = "status";
+      n.textContent = "Sin resultados para «" + q + "».";
+      box.appendChild(n);
+      return;
+    }
+
+    var t = document.createElement("table");
+    t.innerHTML = "<thead><tr><th>Publicación</th><th>Precio</th><th>Envío</th></tr></thead>";
+    var tb = document.createElement("tbody");
+    resultados.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var a = document.createElement("td");
+      a.textContent = r.title || "(sin título)";
+      var b2 = document.createElement("td");
+      b2.textContent = (r.currency_id || "MXN") + " " +
+        (typeof r.price === "number" ? r.price.toLocaleString("es-MX") : "n/d");
+      var c = document.createElement("td");
+      c.textContent = (r.shipping && r.shipping.free_shipping) ? "gratis" : "por calcular";
+      tr.appendChild(a); tr.appendChild(b2); tr.appendChild(c);
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb);
+    box.appendChild(t);
+  });
+}
+
+/* ---------- eventos ---------- */
+
+$("btnRaiz").addEventListener("click", cargarRaices);
+$("btnBuscar").addEventListener("click", buscar);
+$("filtro").addEventListener("input", function () {
+  if (RAICES.length && CAMINO.length === 0) { pintarCats(filtrarCats(RAICES)); }
+});
+$("q").addEventListener("keydown", function (e) { if (e.key === "Enter") buscar(); });
+
+/* carga inicial: raíces + atributos de Laptops, para que se vea algo real */
+cargarRaices();
+cargarAtributos("MLM1652");
+</script>
+</body>
+</html>
